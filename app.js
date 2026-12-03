@@ -1233,6 +1233,7 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
   const [date, setDate] = useState(todayISO());
   const [counts, setCounts] = useState({});
   const [shift, setShift] = useState("regular");
+  const [extraCertAt, setExtraCertAt] = useState("");
   const [periodIdx, setPeriodIdx] = useState(currentPeriodIndex());
   const [otherOn, setOtherOn] = useState(false);
   const [otherAmt, setOtherAmt] = useState("");
@@ -1262,7 +1263,9 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
   const cert = certs && certs[String(periodIdx)];
   const certifiedForPeriod = !capped || cert && Number(cert.cap) === cap;
   const onExtraShift = capped && shift === "extra";
-  const gateOpen = certifiedForPeriod || onExtraShift || !!audit;
+  const extraOnly = !capped && !!(emp && emp.fixedEligible && emp.extraShiftCert === true);
+  const extraGateOpen = !extraOnly || !!extraCertAt;
+  const gateOpen = (certifiedForPeriod || onExtraShift) && extraGateOpen || !!audit;
   const basePr = proratedBase(baseSalary, period, emp);
   const baseBiweekly = basePr.base;
   const baseProrated = basePr.days > 0 && basePr.days < basePr.of;
@@ -1284,6 +1287,8 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
     setCounts(merged);
     const withShift = es.find((e) => e.shift);
     setShift(withShift && withShift.shift === "extra" ? "extra" : "regular");
+    const withCert = dayEntries(date).find((e) => e.extraCert && e.extraCert.at);
+    setExtraCertAt(withCert ? withCert.extraCert.at : "");
     const withOther = es.find((e) => e.other && Number(e.other.amount) > 0);
     if (withOther) {
       setOtherOn(true);
@@ -1337,6 +1342,7 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
     const id = existing[0] && existing[0].id || "e_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
     const entry = { id, empId: emp.id, username: normU(emp.username), date, counts: cleanCounts };
     if (other) entry.other = other;
+    if (extraOnly && extraCertAt) entry.extraCert = { at: extraCertAt };
     if (capped) entry.shift = shift;
     return { entry };
   };
@@ -1422,7 +1428,9 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
       setShift("extra");
       markEntryDirty();
     }
-  } }, "Extra shift")), onExtraShift && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 8, color: "var(--accent-ink)" } }, "Extra shift \u2014 not covered by your salary cap. Log ", /* @__PURE__ */ React.createElement("strong", null, "every"), " patient you saw; no certification needed.")), emp && capped && shift === "regular" && !certifiedForPeriod && !audit && /* @__PURE__ */ React.createElement("div", { className: "cap-gate" }, /* @__PURE__ */ React.createElement("div", { className: "cap-gate-title" }, "\u26A0 Salary cap"), /* @__PURE__ */ React.createElement("div", { className: "cap-gate-body" }, "Your salary covers your first ", /* @__PURE__ */ React.createElement("strong", null, cap), " patients this pay period (", periodLabel, "). Only log ", /* @__PURE__ */ React.createElement("strong", null, "additional"), " consults / follow-ups here."), /* @__PURE__ */ React.createElement("label", { className: "cap-gate-check" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: false, onChange: () => certifyPeriod(periodIdx, cap) }), /* @__PURE__ */ React.createElement("span", null, "I certify I've met my ", cap, "-patient cap this period and these are additional patients."))), emp && capped && shift === "regular" && !certifiedForPeriod && audit && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 14, color: "var(--amber)" } }, "\u26A0 Hasn't certified the ", cap, "-patient cap this period \u2014 you're editing as owner (audit)."), emp && capped && shift === "regular" && certifiedForPeriod && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 14, color: "var(--accent-ink)" } }, "\u2713 Certified for ", periodLabel, " \u2014 logging additional patients."), emp && gateOpen && visibleTypes.length > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { style: { height: 18 } }), /* @__PURE__ */ React.createElement("label", { style: { marginBottom: 10 } }, "Counts for ", fmtShortYr(date), dayEntries(date).length ? " \u2014 editing your saved day" : ""), /* @__PURE__ */ React.createElement("div", { className: "counter-grid" }, visibleTypes.map((t) => {
+  } }, "Extra shift")), onExtraShift && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 8, color: "var(--accent-ink)" } }, "Extra shift \u2014 not covered by your salary cap. Log ", /* @__PURE__ */ React.createElement("strong", null, "every"), " patient you saw; no certification needed.")), emp && capped && shift === "regular" && !certifiedForPeriod && !audit && /* @__PURE__ */ React.createElement("div", { className: "cap-gate" }, /* @__PURE__ */ React.createElement("div", { className: "cap-gate-title" }, "\u26A0 Salary cap"), /* @__PURE__ */ React.createElement("div", { className: "cap-gate-body" }, "Your salary covers your first ", /* @__PURE__ */ React.createElement("strong", null, cap), " patients this pay period (", periodLabel, "). Only log ", /* @__PURE__ */ React.createElement("strong", null, "additional"), " consults / follow-ups here."), /* @__PURE__ */ React.createElement("label", { className: "cap-gate-check" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: false, onChange: () => certifyPeriod(periodIdx, cap) }), /* @__PURE__ */ React.createElement("span", null, "I certify I've met my ", cap, "-patient cap this period and these are additional patients."))), emp && capped && shift === "regular" && !certifiedForPeriod && audit && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 14, color: "var(--amber)" } }, "\u26A0 Hasn't certified the ", cap, "-patient cap this period \u2014 you're editing as owner (audit)."), emp && capped && shift === "regular" && certifiedForPeriod && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 14, color: "var(--accent-ink)" } }, "\u2713 Certified for ", periodLabel, " \u2014 logging additional patients."), emp && extraOnly && !extraCertAt && !audit && /* @__PURE__ */ React.createElement("div", { className: "cap-gate" }, /* @__PURE__ */ React.createElement("div", { className: "cap-gate-title" }, "Additional shift"), /* @__PURE__ */ React.createElement("div", { className: "cap-gate-body" }, "Your regular pay covers your ", Number(emp.shiftsPerMonth), " contracted shifts each month. Log patients here only for a shift worked ", /* @__PURE__ */ React.createElement("strong", null, "in addition"), " to those."), /* @__PURE__ */ React.createElement("label", { className: "cap-gate-check" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: false, onChange: () => {
+    setExtraCertAt((/* @__PURE__ */ new Date()).toISOString());
+  } }), /* @__PURE__ */ React.createElement("span", null, "I certify that ", fmtShortYr(date), " was an additional shift, beyond my ", Number(emp.shiftsPerMonth), " contracted shifts this month."))), emp && extraOnly && !extraCertAt && audit && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 14, color: "var(--amber)" } }, "\u26A0 Not ticked as an additional shift for ", fmtShort(date), " \u2014 you're editing as owner (audit)."), emp && extraOnly && !!extraCertAt && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 14, color: "var(--accent-ink)" } }, "\u2713 Certified as an additional shift \u2014 ", fmtShortYr(date), "."), emp && gateOpen && visibleTypes.length > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { style: { height: 18 } }), /* @__PURE__ */ React.createElement("label", { style: { marginBottom: 10 } }, "Counts for ", fmtShortYr(date), dayEntries(date).length ? " \u2014 editing your saved day" : ""), /* @__PURE__ */ React.createElement("div", { className: "counter-grid" }, visibleTypes.map((t) => {
     const rate = isFixed(t.key) ? t.rate : Number(emp.rates?.[t.key] || 0);
     const dec = isDecimal(t.key);
     return /* @__PURE__ */ React.createElement("div", { className: "counter", key: t.key }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "clabel" }, t.label), /* @__PURE__ */ React.createElement("div", { className: "crate" }, money(rate), " / ", t.unit, QTY_MAX[t.key] != null ? " \xB7 max " + QTY_MAX[t.key] : "")), /* @__PURE__ */ React.createElement("div", { className: "stepper" }, /* @__PURE__ */ React.createElement("button", { onClick: () => bump(t.key, -1) }, "\u2212"), /* @__PURE__ */ React.createElement(

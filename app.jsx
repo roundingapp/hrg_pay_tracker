@@ -1308,6 +1308,7 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
   const [date, setDate] = useState(todayISO());
   const [counts, setCounts] = useState({});
   const [shift, setShift] = useState("regular");     // capped NPs: "regular" (cap applies) vs "extra" (no cap)
+  const [extraCertAt, setExtraCertAt] = useState("");   // contract-shift staff: when this DAY was ticked as an additional shift
   const [periodIdx, setPeriodIdx] = useState(currentPeriodIndex());
   const [otherOn, setOtherOn] = useState(false);     // "Other" one-off pay for the selected day
   const [otherAmt, setOtherAmt] = useState("");
@@ -1340,7 +1341,12 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
   const cert = certs && certs[String(periodIdx)];
   const certifiedForPeriod = !capped || (cert && Number(cert.cap) === cap);
   const onExtraShift = capped && shift === "extra";   // extra shifts aren't cap-covered → no cert gate
-  const gateOpen = certifiedForPeriod || onExtraShift || !!audit;   // owner audit ("view as") edits past the cap gate
+  // Per-person flag `extraShiftCert` (roster row): base pay covers their
+  // contracted shifts, so per-patient pay is only for an additional shift. Each DAY needs its own tick
+  // before the counters appear; the tick (with its time) is stored on that day's entry.
+  const extraOnly = !capped && !!(emp && emp.fixedEligible && emp.extraShiftCert === true);   // per-person roster flag (set server-side; Jagruti Patel only)
+  const extraGateOpen = !extraOnly || !!extraCertAt;
+  const gateOpen = ((certifiedForPeriod || onExtraShift) && extraGateOpen) || !!audit;   // owner audit ("view as") edits past the gates
   const basePr = proratedBase(baseSalary, period, emp);   // shown when known (owner view-as / NP own); prorated by start / last day
   const baseBiweekly = basePr.base;
   const baseProrated = basePr.days > 0 && basePr.days < basePr.of;
@@ -1368,6 +1374,8 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
     setCounts(merged);
     const withShift = es.find(e => e.shift);
     setShift(withShift && withShift.shift === "extra" ? "extra" : "regular");   // default regular
+    const withCert = dayEntries(date).find(e => e.extraCert && e.extraCert.at);
+    setExtraCertAt(withCert ? withCert.extraCert.at : "");   // each day starts unticked
     const withOther = es.find(e => e.other && Number(e.other.amount) > 0);
     if (withOther) { setOtherOn(true); setOtherAmt(String(withOther.other.amount)); setOtherNote(withOther.other.note || ""); }
     else { setOtherOn(false); setOtherAmt(""); setOtherNote(""); }
@@ -1416,6 +1424,7 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
     const id = (existing[0] && existing[0].id) || ("e_"+Date.now()+"_"+Math.random().toString(36).slice(2,7));
     const entry = { id, empId: emp.id, username: normU(emp.username), date, counts: cleanCounts };
     if (other) entry.other = other;
+    if (extraOnly && extraCertAt) entry.extraCert = { at: extraCertAt };
     if (capped) entry.shift = shift;   // regular (cap applies) vs extra (no cap) — only meaningful for capped NPs
     return { entry };
   };
@@ -1559,6 +1568,29 @@ function EntryView({ emp, entries, upsertEntry, certs, certifyPeriod, manualLock
       {emp && capped && shift==="regular" && certifiedForPeriod && (
         <div className="fixed-note" style={{marginTop:14, color:"var(--accent-ink)"}}>
           ✓ Certified for {periodLabel} — logging additional patients.
+        </div>
+      )}
+
+      {emp && extraOnly && !extraCertAt && !audit && (
+        <div className="cap-gate">
+          <div className="cap-gate-title">Additional shift</div>
+          <div className="cap-gate-body">
+            Your regular pay covers your {Number(emp.shiftsPerMonth)} contracted shifts each month. Log patients here only for a shift worked <strong>in addition</strong> to those.
+          </div>
+          <label className="cap-gate-check">
+            <input type="checkbox" checked={false} onChange={()=>{ setExtraCertAt(new Date().toISOString()); }} />
+            <span>I certify that {fmtShortYr(date)} was an additional shift, beyond my {Number(emp.shiftsPerMonth)} contracted shifts this month.</span>
+          </label>
+        </div>
+      )}
+      {emp && extraOnly && !extraCertAt && audit && (
+        <div className="fixed-note" style={{marginTop:14, color:"var(--amber)"}}>
+          ⚠ Not ticked as an additional shift for {fmtShort(date)} — you're editing as owner (audit).
+        </div>
+      )}
+      {emp && extraOnly && !!extraCertAt && (
+        <div className="fixed-note" style={{marginTop:14, color:"var(--accent-ink)"}}>
+          ✓ Certified as an additional shift — {fmtShortYr(date)}.
         </div>
       )}
 
