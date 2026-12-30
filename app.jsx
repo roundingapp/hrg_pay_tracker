@@ -132,12 +132,20 @@ function fmtShortYr(iso) { const d = parseDate(iso); return d.toLocaleDateString
 // A period entirely before the start date or after the last day pays 0. Returns { base, days, of }
 // so callers can flag a partial period ("5/10 weekdays"). The payroll email (backups repo
 // payroll-summary.mjs) carries an identical copy — change both together.
+// ADP's own per-period salary, per person, where ADP's figure differs from annual ÷ 26 by a cent (Neil 2026-12-30:
+// ADP pays Samantha $6,538.47 but Neil $6,538.46, both on $170,000 — so no single rounding rule matches ADP).
+// Owner-only: salaries doc field adpPeriod {empId: {annual, amount}}; staff get their own copy as the adpPeriod
+// field on their own entries doc. Used ONLY while the salary still equals `annual` — a raise retires it automatically.
+let ADP_PERIOD = {};      // owner: every person's ADP per-period amount (loaded with salaries)
+let MY_ADP_PERIOD = null; // staff: their own {empId, annual, amount} mirror
+function fullPeriodBase(annual, emp) {
+  const a = Number(annual);
+  if (!(a > 0)) return 0;
+  const o = (emp && ADP_PERIOD[emp.id]) || (emp && MY_ADP_PERIOD && MY_ADP_PERIOD.empId === emp.id ? MY_ADP_PERIOD : null);
+  return o && Number(o.annual) === a && Number(o.amount) > 0 ? Number(o.amount) : a / 26;
+}
 function proratedBase(annual, period, emp) {
-  // W-2 base is rounded UP to the cent to match ADP's salary calculation ($170,000 ÷ 26 = 6538.4615… → ADP
-  // $6,538.47; plain rounding gave $6,538.46, a 1¢ mismatch — Neil 2026-12-30). 1099 base is keyed into ADP
-  // from this figure, so it keeps exact ÷26. Change both copies (app.jsx + payroll-summary.mjs) together.
-  const exact = Number(annual) > 0 ? Number(annual) / 26 : 0;
-  const full = exact && !(emp && emp.taxType === "1099") ? Math.ceil(Math.round(exact * 1e6) / 1e4) / 100 : exact;
+  const full = fullPeriodBase(annual, emp);
   if (!full || !period) return { base: 0, days: 0, of: 0 };
   const isISO = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
   const sd = emp && emp.startDate, ed = emp && emp.endDate;
@@ -332,14 +340,14 @@ async function loadSalaries() {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", SALARY_DOC);
     const snap = await window._fs.getDoc(ref);
-    if (snap.exists() && snap.data() && snap.data().value) return snap.data().value;
+    if (snap.exists() && snap.data() && snap.data().value) { ADP_PERIOD = snap.data().adpPeriod || {}; return snap.data().value; }
     return {};
   } catch (e) { console.error("salaries read failed", e); return null; }   // null = UNKNOWN, not empty
 }
 async function saveSalaries(map) {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", SALARY_DOC);
-    await window._fs.setDoc(ref, { value: map });
+    await window._fs.setDoc(ref, { value: map, adpPeriod: ADP_PERIOD });   // keep the ADP per-period amounts (whole-doc write)
     return true;
   } catch (e) { console.error("salaries write failed", e); return false; }
 }
@@ -348,13 +356,15 @@ async function loadMySalary(uid) {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", uid);
     const snap = await window._fs.getDoc(ref);
+    MY_ADP_PERIOD = (snap.exists() && snap.data() && snap.data().adpPeriod) || null;
     return (snap.exists() && snap.data() && Number(snap.data().salary)) || 0;
   } catch (e) { return 0; }
 }
-async function saveMySalary(uid, annual) {
+async function saveMySalary(uid, annual, empId) {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", uid);
-    await window._fs.setDoc(ref, { salary: Number(annual) || 0 }, { merge: true });
+    const o = empId && ADP_PERIOD[empId];
+    await window._fs.setDoc(ref, { salary: Number(annual) || 0, adpPeriod: o ? { empId, annual: o.annual, amount: o.amount } : null }, { merge: true });
     return true;
   } catch (e) { console.error("my-salary write failed", e); return false; }
 }
@@ -882,7 +892,7 @@ function App() {
     (async () => {
       for (const [empId, annual] of Object.entries(salaries || {})) {
         const docId = uidOf(empId);
-        if (docId) await saveMySalary(docId, annual);
+        if (docId) await saveMySalary(docId, annual, empId);
       }
       const byEmp = {};
       for (const [pIdx, perEmp] of Object.entries(adjustments || {}))
@@ -946,7 +956,7 @@ function App() {
     // mirror each person's own salary into their own entries doc so they can see their Base
     for (const [empId, annual] of Object.entries(map)) {
       const docId = mirrorTarget(empId);
-      if (docId) await saveMySalary(docId, annual);
+      if (docId) await saveMySalary(docId, annual, empId);
     }
   }, [mirrorTarget, refresh, showToast]);
   const persistAdjustments = useCallback(async (map) => {
@@ -2524,7 +2534,7 @@ function Rates({ employees, salaries, persistEmployees, persistSalaries, showToa
                     <input type="text" inputMode="numeric" value={emp.annualSalary ?? ""} placeholder="none"
                       onChange={e=>setSalary(emp.id, e.target.value)} />
                     {Number(emp.annualSalary) > 0 && (
-                      <div className="fixed-note" style={{marginTop:4}}>{money(Number(emp.annualSalary)/26)} per full period · prorated by weekdays around a start / last day</div>
+                      <div className="fixed-note" style={{marginTop:4}}>{money(fullPeriodBase(emp.annualSalary, emp))} per full period · prorated by weekdays around a start / last day</div>
                     )}
                   </div>
                 </div>

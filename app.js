@@ -100,9 +100,16 @@ function fmtShortYr(iso) {
   const d = parseDate(iso);
   return d.toLocaleDateString(void 0, { month: "short", day: "numeric", year: "numeric" });
 }
+let ADP_PERIOD = {};
+let MY_ADP_PERIOD = null;
+function fullPeriodBase(annual, emp) {
+  const a = Number(annual);
+  if (!(a > 0)) return 0;
+  const o = emp && ADP_PERIOD[emp.id] || (emp && MY_ADP_PERIOD && MY_ADP_PERIOD.empId === emp.id ? MY_ADP_PERIOD : null);
+  return o && Number(o.annual) === a && Number(o.amount) > 0 ? Number(o.amount) : a / 26;
+}
 function proratedBase(annual, period, emp) {
-  const exact = Number(annual) > 0 ? Number(annual) / 26 : 0;
-  const full = exact && !(emp && emp.taxType === "1099") ? Math.ceil(Math.round(exact * 1e6) / 1e4) / 100 : exact;
+  const full = fullPeriodBase(annual, emp);
   if (!full || !period) return { base: 0, days: 0, of: 0 };
   const isISO = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
   const sd = emp && emp.startDate, ed = emp && emp.endDate;
@@ -308,7 +315,10 @@ async function loadSalaries() {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", SALARY_DOC);
     const snap = await window._fs.getDoc(ref);
-    if (snap.exists() && snap.data() && snap.data().value) return snap.data().value;
+    if (snap.exists() && snap.data() && snap.data().value) {
+      ADP_PERIOD = snap.data().adpPeriod || {};
+      return snap.data().value;
+    }
     return {};
   } catch (e) {
     console.error("salaries read failed", e);
@@ -318,7 +328,7 @@ async function loadSalaries() {
 async function saveSalaries(map) {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", SALARY_DOC);
-    await window._fs.setDoc(ref, { value: map });
+    await window._fs.setDoc(ref, { value: map, adpPeriod: ADP_PERIOD });
     return true;
   } catch (e) {
     console.error("salaries write failed", e);
@@ -329,15 +339,17 @@ async function loadMySalary(uid) {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", uid);
     const snap = await window._fs.getDoc(ref);
+    MY_ADP_PERIOD = snap.exists() && snap.data() && snap.data().adpPeriod || null;
     return snap.exists() && snap.data() && Number(snap.data().salary) || 0;
   } catch (e) {
     return 0;
   }
 }
-async function saveMySalary(uid, annual) {
+async function saveMySalary(uid, annual, empId) {
   try {
     const ref = window._fs.doc(window._db, "paytracker_entries", uid);
-    await window._fs.setDoc(ref, { salary: Number(annual) || 0 }, { merge: true });
+    const o = empId && ADP_PERIOD[empId];
+    await window._fs.setDoc(ref, { salary: Number(annual) || 0, adpPeriod: o ? { empId, annual: o.annual, amount: o.amount } : null }, { merge: true });
     return true;
   } catch (e) {
     console.error("my-salary write failed", e);
@@ -816,7 +828,7 @@ function App() {
     (async () => {
       for (const [empId, annual] of Object.entries(salaries || {})) {
         const docId = uidOf(empId);
-        if (docId) await saveMySalary(docId, annual);
+        if (docId) await saveMySalary(docId, annual, empId);
       }
       const byEmp = {};
       for (const [pIdx, perEmp] of Object.entries(adjustments || {}))
@@ -883,7 +895,7 @@ function App() {
     await saveSalaries(map);
     for (const [empId, annual] of Object.entries(map)) {
       const docId = mirrorTarget(empId);
-      if (docId) await saveMySalary(docId, annual);
+      if (docId) await saveMySalary(docId, annual, empId);
     }
   }, [mirrorTarget, refresh, showToast]);
   const persistAdjustments = useCallback(async (map) => {
@@ -2203,7 +2215,7 @@ function Rates({ employees, salaries, persistEmployees, persistSalaries, showToa
       placeholder: "none",
       onChange: (e) => setSalary(emp.id, e.target.value)
     }
-  ), Number(emp.annualSalary) > 0 && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 4 } }, money(Number(emp.annualSalary) / 26), " per full period \xB7 prorated by weekdays around a start / last day"))), /* @__PURE__ */ React.createElement("div", { className: "field-row" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", null, "PTO days ", /* @__PURE__ */ React.createElement("span", { className: "hint-sm" }, "per calendar year \xB7 resets Jan 1 \xB7 blank = none")), /* @__PURE__ */ React.createElement(
+  ), Number(emp.annualSalary) > 0 && /* @__PURE__ */ React.createElement("div", { className: "fixed-note", style: { marginTop: 4 } }, money(fullPeriodBase(emp.annualSalary, emp)), " per full period \xB7 prorated by weekdays around a start / last day"))), /* @__PURE__ */ React.createElement("div", { className: "field-row" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", null, "PTO days ", /* @__PURE__ */ React.createElement("span", { className: "hint-sm" }, "per calendar year \xB7 resets Jan 1 \xB7 blank = none")), /* @__PURE__ */ React.createElement(
     "input",
     {
       type: "text",
