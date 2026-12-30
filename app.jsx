@@ -133,7 +133,11 @@ function fmtShortYr(iso) { const d = parseDate(iso); return d.toLocaleDateString
 // so callers can flag a partial period ("5/10 weekdays"). The payroll email (backups repo
 // payroll-summary.mjs) carries an identical copy — change both together.
 function proratedBase(annual, period, emp) {
-  const full = Number(annual) > 0 ? Number(annual) / 26 : 0;
+  // W-2 base is rounded UP to the cent to match ADP's salary calculation ($170,000 ÷ 26 = 6538.4615… → ADP
+  // $6,538.47; plain rounding gave $6,538.46, a 1¢ mismatch — Neil 2026-12-30). 1099 base is keyed into ADP
+  // from this figure, so it keeps exact ÷26. Change both copies (app.jsx + payroll-summary.mjs) together.
+  const exact = Number(annual) > 0 ? Number(annual) / 26 : 0;
+  const full = exact && !(emp && emp.taxType === "1099") ? Math.ceil(Math.round(exact * 1e6) / 1e4) / 100 : exact;
   if (!full || !period) return { base: 0, days: 0, of: 0 };
   const isISO = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
   const sd = emp && emp.startDate, ed = emp && emp.endDate;

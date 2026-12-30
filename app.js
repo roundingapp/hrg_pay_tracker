@@ -101,7 +101,8 @@ function fmtShortYr(iso) {
   return d.toLocaleDateString(void 0, { month: "short", day: "numeric", year: "numeric" });
 }
 function proratedBase(annual, period, emp) {
-  const full = Number(annual) > 0 ? Number(annual) / 26 : 0;
+  const exact = Number(annual) > 0 ? Number(annual) / 26 : 0;
+  const full = exact && !(emp && emp.taxType === "1099") ? Math.ceil(Math.round(exact * 1e6) / 1e4) / 100 : exact;
   if (!full || !period) return { base: 0, days: 0, of: 0 };
   const isISO = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
   const sd = emp && emp.startDate, ed = emp && emp.endDate;
