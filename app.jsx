@@ -1845,7 +1845,7 @@ function Rollup({ employees, entries, salaries, adjustments, persistAdjustments,
     rows.push(buildRow({ id, name: ((es[0] && es[0].username) || id) + " (removed)" }, es, true));
   });
 
-  const grand = rows.reduce((s,r)=>s+r.pay,0);
+  const grand = rows.reduce((s,r)=>s+Math.round(r.pay*100)/100,0);   // sum of rounded per-person totals = matches the payroll email
   const totalBase = rows.reduce((s,r)=>s+r.base,0);
   const totalVariable = rows.reduce((s,r)=>s+r.variable,0);
   const totalBonus = rows.reduce((s,r)=>s+r.bonus,0);
