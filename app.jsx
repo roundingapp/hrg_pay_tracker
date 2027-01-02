@@ -132,8 +132,8 @@ function fmtShortYr(iso) { const d = parseDate(iso); return d.toLocaleDateString
 // A period entirely before the start date or after the last day pays 0. Returns { base, days, of }
 // so callers can flag a partial period ("5/10 weekdays"). The payroll email (backups repo
 // payroll-summary.mjs) carries an identical copy — change both together.
-// ADP's own per-period salary, per person, where ADP's figure differs from annual ÷ 26 by a cent (Neil 2026-12-30:
-// ADP pays Samantha $6,538.47 but Neil $6,538.46, both on $170,000 — so no single rounding rule matches ADP).
+// ADP's own per-period salary, per person, where ADP's figure differs from annual ÷ 26 by a cent (2026-12-30:
+// ADP rounds the same salary differently for different people, so no single rounding rule matches ADP).
 // Owner-only: salaries doc field adpPeriod {empId: {annual, amount}}; staff get their own copy as the adpPeriod
 // field on their own entries doc. Used ONLY while the salary still equals `annual` — a raise retires it automatically.
 let ADP_PERIOD = {};      // owner: every person's ADP per-period amount (loaded with salaries)
